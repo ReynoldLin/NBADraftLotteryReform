@@ -7,6 +7,7 @@ export default function Standings() {
   const [error, setError] = useState(null);
   const [conference, setConference] = useState("All");
   const [gameLogs, setGameLogs] = useState([]);
+  const [sortBy, setSortBy] = useState("wins"); // "wins" or "points"
 
   useEffect(() => {
     Promise.all([
@@ -23,14 +24,24 @@ export default function Standings() {
     });
     }, []);
 
-  const filtered = conference === "All"
-    ? standings
-    : standings.filter(t => t.Conference === conference);
-
     const lotteryTeams = getLotteryTeams(standings, gameLogs);
     const lotteryPointsMap = Object.fromEntries(
     lotteryTeams.map(t => [t.TeamID, t.LotteryPoints])
     );
+
+  const filtered = (conference === "All"
+    ? standings
+    : standings.filter(t => t.Conference === conference)
+    ).sort((a, b) => {
+    if (sortBy === "points") {
+        const aPoints = lotteryPointsMap[a.TeamID] ?? -1;
+        const bPoints = lotteryPointsMap[b.TeamID] ?? -1;
+        return bPoints - aPoints;
+    }
+    return b.WINS - a.WINS;
+    });
+
+    
 
   return (
     <main>
@@ -63,7 +74,12 @@ export default function Standings() {
                 <th>HOME</th>
                 <th>ROAD</th>
                 <th>L10</th>
-                <th>LOTTERY POINTS</th>
+                <th
+                    onClick={() => setSortBy(s => s === "points" ? "wins" : "points")}
+                    style={{ cursor: "pointer", userSelect: "none", color: sortBy === "points" ? "var(--accent)" : "var(--muted)" }}
+                    >
+                    LOTTERY POINTS {sortBy === "points" ? "▼" : "↕"}
+                </th>
               </tr>
             </thead>
             <tbody>
