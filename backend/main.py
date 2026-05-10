@@ -55,3 +55,64 @@ def get_game_logs():
     df = logs.league_game_log.get_data_frame()
     records = df.to_dict(orient="records")
     return JSONResponse(content={"game_logs": sanitize(records)})
+
+@app.get("/lottery-debug/{team_name}")
+def lottery_debug(team_name: str):
+    standings = leaguestandings.LeagueStandings(
+        season="2025-26",
+        season_type="Regular Season"
+    ).standings.get_data_frame()
+
+    logs = leaguegamelog.LeagueGameLog(
+        season="2025-26",
+        season_type_all_star="Regular Season"
+    ).league_game_log.get_data_frame()
+
+    wins_map = dict(zip(standings["TeamID"], standings["WINS"]))
+
+    # Find the team
+    team_row = standings[standings["TeamName"].str.lower() == team_name.lower()]
+    if team_row.empty:
+        return {"error": f"Team '{team_name}' not found"}
+
+    team_id = int(team_row.iloc[0]["TeamID"])
+    team_wins = int(team_row.iloc[0]["WINS"])
+
+    team_games = logs[(logs["TEAM_ID"] == team_id) & (logs["WL"] == "W")]
+
+    breakdown = []
+    total = 0
+
+    for _, game in team_games.iterrows():
+        opponent = logs[
+            (logs["GAME_ID"] == game["GAME_ID"]) &
+            (logs["TEAM_ID"] != team_id)
+        ]
+        if opponent.empty:
+            continue
+
+        opp_id = int(opponent.iloc[0]["TEAM_ID"])
+        opp_name = opponent.iloc[0]["TEAM_NAME"]
+        opp_wins = wins_map.get(opp_id, 0)
+        qualified = opp_wins > team_wins
+
+        if qualified:
+            total += opp_wins
+
+        breakdown.append({
+            "date": game["GAME_DATE"],
+            "matchup": game["MATCHUP"],
+            "opponent": opp_name,
+            "opponent_wins": opp_wins,
+            "team_wins": team_wins,
+            "qualified": qualified,
+            "points_awarded": opp_wins if qualified else 0
+        })
+
+    return {
+        "team": f"{team_row.iloc[0]['TeamCity']} {team_row.iloc[0]['TeamName']}",
+        "team_wins": team_wins,
+        "total_points": total,
+        "final_lottery_points": round(total / team_wins, 2) if team_wins else 0,
+        "breakdown": sorted(breakdown, key=lambda x: x["date"])
+    }
