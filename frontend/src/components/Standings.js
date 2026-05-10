@@ -1,29 +1,36 @@
 import { useEffect, useState } from "react";
+import { getLotteryTeams } from "../utils/lotteryPoints";
 
 export default function Standings() {
   const [standings, setStandings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [conference, setConference] = useState("All");
+  const [gameLogs, setGameLogs] = useState([]);
 
   useEffect(() => {
-    fetch("http://localhost:8000/standings")
-      .then(res => res.json())
-      .then(data => {
-        // Sort by wins descending
-        const sorted = [...data.standings].sort((a, b) => b.WINS - a.WINS);
+    Promise.all([
+        fetch("http://localhost:8000/standings").then(r => r.json()),
+        fetch("http://localhost:8000/gamelogs").then(r => r.json())
+    ]).then(([standingsData, logsData]) => {
+        const sorted = [...standingsData.standings].sort((a, b) => b.WINS - a.WINS);
         setStandings(sorted);
+        setGameLogs(logsData.game_logs);
         setLoading(false);
-      })
-      .catch(err => {
+    }).catch(err => {
         setError(err.message);
         setLoading(false);
-      });
-  }, []);
+    });
+    }, []);
 
   const filtered = conference === "All"
     ? standings
     : standings.filter(t => t.Conference === conference);
+
+    const lotteryTeams = getLotteryTeams(standings, gameLogs);
+    const lotteryPointsMap = Object.fromEntries(
+    lotteryTeams.map(t => [t.TeamID, t.LotteryPoints])
+    );
 
   return (
     <main>
@@ -56,7 +63,7 @@ export default function Standings() {
                 <th>HOME</th>
                 <th>ROAD</th>
                 <th>L10</th>
-                <th>STRK</th>
+                <th>LOTTERY POINTS</th>
               </tr>
             </thead>
             <tbody>
@@ -65,18 +72,23 @@ export default function Standings() {
               )}
               {filtered.map((team, i) => (
                 <tr key={team.TeamID}>
-                  <td style={{ color: "var(--muted)", fontWeight: 600 }}>{i + 1}</td>
-                  <td style={{ fontWeight: 600 }}>
-                    {team.TeamCity} {team.TeamName}
-                  </td>
-                  <td style={{ color: "var(--muted)" }}>{team.Conference}</td>
-                  <td style={{ fontWeight: 600 }}>{team.WINS}</td>
-                  <td style={{ fontWeight: 600 }}>{team.LOSSES}</td>
-                  <td>{team.WinPCT?.toFixed(3)}</td>
-                  <td style={{ color: "var(--muted)" }}>{team.HOME}</td>
-                  <td style={{ color: "var(--muted)" }}>{team.ROAD}</td>
-                  <td style={{ color: "var(--muted)" }}>{team.L10}</td>
-                  <td>{team.strCurrentStreak}</td>
+                    <td style={{ color: "var(--muted)", fontWeight: 600 }}>{i + 1}</td>
+                    <td style={{ fontWeight: 600 }}>
+                        {team.TeamCity} {team.TeamName}
+                        {team.PlayoffRank >= 9 && (
+                            <span style={{ marginLeft: 6, fontSize: 12, color: "var(--danger)", fontWeight: 700 }}>✕</span>
+                        )}
+                    </td>
+                    <td style={{ color: "var(--muted)" }}>{team.Conference}</td>
+                    <td style={{ fontWeight: 600 }}>{team.WINS}</td>
+                    <td style={{ fontWeight: 600 }}>{team.LOSSES}</td>
+                    <td>{team.WinPCT?.toFixed(3)}</td>
+                    <td style={{ color: "var(--muted)" }}>{team.HOME}</td>
+                    <td style={{ color: "var(--muted)" }}>{team.ROAD}</td>
+                    <td style={{ color: "var(--muted)" }}>{team.L10}</td>
+                    <td style={{ fontWeight: 600 }}>
+                        {team.PlayoffRank >= 9 ? lotteryPointsMap[team.TeamID] : "—"}
+                    </td>
                 </tr>
               ))}
             </tbody>
